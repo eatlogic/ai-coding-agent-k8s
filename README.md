@@ -231,16 +231,19 @@ from pathlib import Path
 from k8s_coding_agent.config import load_config
 from k8s_coding_agent.workflow import Conversation
 
+
 async def progress(event, data):
     if event == "token":
         print(data["text"], end="", flush=True)
     elif event == "progress":
         print(data["message"])
 
+
 async def main():
     conversation = Conversation(load_config(Path("agent.yaml")))
     result = await conversation.turn("Add empty-input tests", progress=progress)
     print(result.get("pr_url") or result["patch"])
+
 
 asyncio.run(main())
 ```

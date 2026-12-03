@@ -261,7 +261,7 @@ class Sandbox:
             f"git -c core.hooksPath=/dev/null checkout -b {q(branch)} && git rev-parse HEAD"
         )
         sha = result.checked().stdout.strip().splitlines()[-1]
-        if len(sha) != 40 or any(c not in "0123456789abcdef" for c in sha):
+        if len(sha) not in {40, 64} or any(c not in "0123456789abcdef" for c in sha):
             raise AgentError("Clone did not return a valid Git commit SHA")
         return sha
 

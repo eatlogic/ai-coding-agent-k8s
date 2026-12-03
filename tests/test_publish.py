@@ -24,14 +24,15 @@ class LocalTestSandbox:
         )
 
 
-async def test_snapshot_roundtrips_binary_modes_symlinks_deletions(config, tmp_path):
-    repo = tmp_path / "repo"
+@pytest.mark.parametrize("object_format", ["sha1", "sha256"])
+async def test_snapshot_roundtrips_binary_modes_symlinks_deletions(config, tmp_path, object_format):
+    repo = tmp_path / f"repo-{object_format}"
     repo.mkdir()
 
     def git(*args):
         return subprocess.check_output(["git", *args], cwd=repo).decode().strip()
 
-    git("init", "-q")
+    git("init", f"--object-format={object_format}", "-q")
     (repo / "deleted.txt").write_text("delete me")
     (repo / "updated.txt").write_text("old\n")
     git("add", ".")

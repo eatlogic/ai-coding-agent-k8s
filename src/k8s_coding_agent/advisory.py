@@ -108,7 +108,8 @@ class Advisor:
                 raise AdvisoryError("Advisory sources disagree; refusing to backport")
             for ref in osv.get("references", []):
                 match = re.fullmatch(
-                    r"https://github\.com/hashicorp/consul/commit/([0-9a-f]{40})", ref["url"]
+                    r"https://github\.com/hashicorp/consul/commit/([0-9a-f]{40}(?:[0-9a-f]{24})?)",
+                    ref["url"],
                 )
                 if ref["type"] == "FIX" and match:
                     commits.append(match[1])

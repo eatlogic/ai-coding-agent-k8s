@@ -23,7 +23,7 @@ class Snapshot:
 async def snapshot(sandbox, config: Config, base_sha: str) -> Snapshot:
     cwd = config.repository.workdir
     tree = (await sandbox.run("git add -A && git write-tree", cwd=cwd)).checked().stdout.strip()
-    if not re.fullmatch(r"[0-9a-f]{40}", tree):
+    if not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", tree) or len(tree) != len(base_sha):
         raise AgentError("Invalid repository tree")
     # Encode binary patch output before crossing the text command transport.
     script = (
@@ -81,9 +81,13 @@ async def snapshot(sandbox, config: Config, base_sha: str) -> Snapshot:
             if output.truncated:
                 raise AgentError("Blob exceeds publication limit")
             content = base64.b64decode(output.stdout.strip(), validate=True)
-            expected = hashlib.sha1(
-                b"blob " + str(len(content)).encode() + b"\0" + content
-            ).hexdigest()
+            if len(blob) == 40:
+                digest = hashlib.sha1
+            elif len(blob) == 64:
+                digest = hashlib.sha256
+            else:
+                raise AgentError("Unexpected Git blob object ID length")
+            expected = digest(b"blob " + str(len(content)).encode() + b"\0" + content).hexdigest()
             if expected != blob:
                 raise AgentError("Git blob content did not match its object ID")
             files.append(
