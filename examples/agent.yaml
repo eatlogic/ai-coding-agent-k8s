@@ -1,0 +1,65 @@
+# Paths are relative to this configuration file. Copy both example YAML files together.
+model:
+  model: gpt-4.1
+  base_url: https://api.openai.com/v1
+  api_key_env: OPENAI_API_KEY
+  max_output_tokens: 4096
+  # parameters: {temperature: 0.2}
+
+repository:
+  url: https://github.com/YOUR_ORG/YOUR_REPO.git
+  base_branch: main
+  workdir: /tmp/workspace
+
+sandbox:
+  namespace: sandbox
+  # context: my-cluster
+  manifest: sandbox.yaml
+  container: workspace
+  # runtime_class: gvisor   # Must exist on your cluster; use Kata if preferred.
+  startup_timeout_seconds: 300
+  command_timeout_seconds: 300
+  ttl_seconds: 7200
+  annotations:
+    coding-agent/purpose: coding-workflow
+  # Enable these only in a cluster configured for Consul Connect injection.
+  # pod_annotations:
+  #   consul.hashicorp.com/connect-inject: "true"
+  #   consul.hashicorp.com/connect-service: consul-workspace
+  #   consul.hashicorp.com/connect-service-port: "8888"
+
+workflow:
+  max_turns: 30
+  timeout_seconds: 3600
+  output_dir: ../artifacts
+  # The upstream Python runtime is not a full development image. This example
+  # runs as root inside the pod to install Git. Install your project's toolchain here.
+  bootstrap_commands:
+    - apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+  verification_commands:
+    - python3 -m pytest -q
+  instructions: |
+    Install this repository's development dependencies before running tests.
+    Follow repository instructions. Keep changes focused and explain verification.
+
+publish:
+  enabled: false
+  github_token_env: GITHUB_TOKEN
+  title_prefix: "AI coding: "
+
+# Only explicitly allowed MCP tools are offered to the model.
+mcp_servers: []
+# mcp_servers:
+#   - name: docs
+#     transport: streamable_http
+#     url: https://your-mcp.example.com/mcp
+#     headers_from_env:
+#       Authorization: DOCS_MCP_AUTH  # Full value, e.g. "Bearer ..."
+#     allowed_tools: [search_docs]
+#   - name: internal
+#     transport: stdio
+#     command: /absolute/path/to/mcp-server
+#     args: [--read-only]
+#     env_from:
+#       API_TOKEN: INTERNAL_MCP_TOKEN
+#     allowed_tools: [search]

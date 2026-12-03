@@ -1,0 +1,52 @@
+# Playground configuration for kind cluster + ghcr.io/eatlogic/coding-sandbox-go:latest
+model:
+  model: premium
+  base_url: https://api.us-east.bob.ibm.com/inference/v1
+  api_key_env: IBM_BOB_API_KEY
+  api_key_prefix: "apikey "
+  headers:
+    User-Agent: "Mozilla/5.0 (Macintosh) bob-ide/1.0 Electron/28.0.0 Safari/537.36"
+  headers_from_env:
+    x-instance-id: IBM_BOB_INSTANCE_ID
+    x-team-id: IBM_BOB_TEAM_ID
+  max_output_tokens: 4096
+
+repository:
+  url: https://github.com/eatlogic/test-application-go.git
+  base_branch: main
+  branch_prefix: test-branch-
+  workdir: /tmp/workspace
+
+sandbox:
+  namespace: sandbox
+  context: kind-ai-coding-agent
+  manifest: sandbox.yaml
+  container: workspace
+  allowed_image_prefixes:
+    - ghcr.io/eatlogic/coding-sandbox-go
+  startup_timeout_seconds: 300
+  command_timeout_seconds: 300
+  ttl_seconds: 7200
+  annotations:
+    coding-agent/purpose: playground-go-test
+
+workflow:
+  max_turns: 40
+  timeout_seconds: 3600
+  output_dir: ../artifacts
+  bootstrap_commands:
+    - apt-get update && apt-get install -y --no-install-recommends git ca-certificates
+  verification_commands:
+    - go test -v ./...
+  instructions: |
+    You are an engineer of this product. Write clean, idiomatic Go code with unit tests.
+    Keep the change focused and concise (go.mod, main.go, main_test.go).
+    Verify once with `go test -v ./...`, remove any built binaries, and immediately stop with your final summary.
+    Do NOT run git add, git commit, git push, or create a PR — the workflow automatically snapshots your edits, runs verification, and opens the draft PR once you finish.
+
+publish:
+  enabled: true
+  github_token_env: GITHUB_TOKEN
+  title_prefix: "AI coding: "
+
+mcp_servers: []

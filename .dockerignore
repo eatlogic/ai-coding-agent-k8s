@@ -1,0 +1,10 @@
+.git
+.venv
+.pytest_cache
+.ruff_cache
+__pycache__
+*.pyc
+artifacts/
+playground-k8s-kind/dev.env
+agent.yaml
+sandbox.yaml

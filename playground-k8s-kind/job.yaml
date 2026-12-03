@@ -1,0 +1,41 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: coding-agent-run
+  namespace: sandbox
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 600
+  template:
+    metadata:
+      labels:
+        app: coding-agent-orchestrator
+    spec:
+      serviceAccountName: coding-agent
+      automountServiceAccountToken: true
+      restartPolicy: Never
+      containers:
+        - name: agent
+          image: ghcr.io/eatlogic/ai-coding-agent-k8s:latest
+          imagePullPolicy: IfNotPresent
+          args:
+            - run
+            - --config
+            - /config/agent.yaml
+            - --task-file
+            - /config/task.txt
+          envFrom:
+            - secretRef:
+                name: coding-agent-secrets
+          volumeMounts:
+            - name: config
+              mountPath: /config
+              readOnly: true
+            - name: artifacts
+              mountPath: /artifacts
+      volumes:
+        - name: config
+          configMap:
+            name: coding-agent-config
+        - name: artifacts
+          emptyDir: {}

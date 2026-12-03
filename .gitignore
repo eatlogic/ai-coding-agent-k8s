@@ -221,3 +221,9 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local agent configuration and generated repository artifacts
+/agent.yaml
+/sandbox.yaml
+/artifacts/
+playground-k8s-kind/dev.env

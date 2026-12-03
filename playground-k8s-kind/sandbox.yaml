@@ -1,0 +1,32 @@
+apiVersion: agents.x-k8s.io/v1beta1
+kind: Sandbox
+metadata:
+  name: replaced-per-run
+  annotations:
+    example.com/team: engineering
+spec:
+  podTemplate:
+    metadata:
+      annotations: {}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: workspace
+          image: ghcr.io/eatlogic/coding-sandbox-go:latest
+          imagePullPolicy: IfNotPresent
+          workingDir: /app
+          securityContext:
+            runAsUser: 0
+            allowPrivilegeEscalation: false
+          ports:
+            - containerPort: 8888
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 4Gi
