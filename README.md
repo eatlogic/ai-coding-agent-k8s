@@ -6,7 +6,7 @@ Run an AI coding agent inside isolated [Kubernetes SIGs Agent Sandbox](https://a
 
 - **Isolated per-task sandboxes** via the `agents.x-k8s.io/v1beta1` Sandbox CRD (no local shell or Docker fallback).
 - **Official A2A SDK**: inbound agent requests use the Linux Foundation [A2A protocol](https://a2a-protocol.org/) through [`a2a-sdk`](https://github.com/a2aproject/a2a-python) (A2A 1.0 JSON-RPC and SSE streaming).
-- **Streaming Chat Completions**: outbound model calls work with any streaming OpenAI-compatible `/chat/completions` endpoint (custom auth prefixes, headers, and MCP servers) plus built-in CVE advisory checks.
+- **Google ADK Runtime**: the coding loop runs on `google.adk.agents.Agent` (`google-adk`) with `LiteLlm` and `StreamingMode.SSE`, supporting any OpenAI-compatible `/chat/completions` endpoint (custom auth prefixes, headers, and MCP servers) plus built-in CVE advisory checks.
 - **Language-agnostic**: run Go, Python, Node, or any toolchain installed in your sandbox image.
 - **Verified changes**: snapshots the exact Git tree (`changes.patch`) and blocks PR creation if tests fail or modify files.
 - **Draft GitHub PRs**: publishes via the GitHub Git Data API—your `GITHUB_TOKEN` never enters the sandbox.
@@ -316,23 +316,26 @@ curl -N http://localhost:8080/a2a \
   }'
 ```
 
-### A2A Endpoints & Protocol Details
+### A2A Endpoints & Streaming
 
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/.well-known/agent-card.json` | A2A 1.0 Agent Card |
-| `GET` | `/healthz` | Process health check |
-| `POST` | `/a2a` | SDK JSON-RPC endpoint; JSON responses and SSE streams |
+| Method | Path | Auth | Description |
+| --- | --- | --- | --- |
+| `GET` | `/.well-known/agent-card.json` | Public | A2A 1.0 Agent Card (`capabilities.streaming: true`, supported `JSONRPC` interface at `/a2a`). |
+| `GET` | `/healthz` | Public | Liveness/readiness health check (`{"status": "ok"}`). |
+| `POST` | `/a2a` | Optional Bearer | A2A 1.0 JSON-RPC endpoint supporting `SendMessage`, `SendStreamingMessage` (SSE), `GetTask`, `CancelTask`, and `SubscribeToTask`. |
 
-- Supports `SendMessage`, `SendStreamingMessage`, `GetTask`, `CancelTask`, and `SubscribeToTask`.
-- Pass `--auth-token-env A2A_AUTH_TOKEN` to require a Bearer token on `/a2a` RPC calls (health and Agent Card endpoints remain public).
-- Each text request starts an isolated coding task; progress and model tokens stream as status updates, and completion emits `summary` and structured `result` artifacts (including `pr_url` when publishing is enabled).
+- Pass `--auth-token-env A2A_AUTH_TOKEN` to require `Authorization: Bearer <token>` on `/a2a` RPC calls.
+- **SSE Streaming (`SendStreamingMessage` / `SubscribeToTask`)**: The ADK `Runner` executes with `StreamingMode.SSE` and forwards real-time `status_update` events to your UI or A2A client:
+  - **Lifecycle updates**: `"Starting coding workflow"`, `"Creating Sandbox ..."`, `"Bootstrapping sandbox toolchain"`, `"Cloning repository"`, `"Coding turn N"`, `"Saving change snapshot"`, `"Verifying: ..."`, `"Publishing draft PR"`, `"Cleaning up Sandbox ..."`.
+  - **Live model tokens**: partial assistant text chunks streamed directly as `status_update` messages.
+  - **Structured progress**: `[tool_start]`, `[verification]`, `[published_branch]`, and `[cleanup_error]` JSON lines.
+  - **Final artifacts**: `summary` (text) and `result` (structured JSON with `session`, `branch`, `base_sha`, `patch`, `verification`, `pr_url`, and `cleanup`).
 
 ---
 
-## Model Integration (Streaming Chat Completions)
+## Model Integration (`google.adk.agents.Agent` + `LiteLlm`)
 
-While inbound requests use **A2A**, the orchestrator's coding loop communicates with your LLM over a **streaming OpenAI-compatible Chat Completions** endpoint (`<model.base_url>/chat/completions`) with tool calling (`sandbox_exec`, `write_file`, `cve_advisor`, and any configured MCP tools).
+While inbound requests use **A2A**, the orchestrator's coding loop runs on `google.adk.agents.Agent` with `LiteLlm` (`StreamingMode.SSE`) targeting your LLM's OpenAI-compatible `/chat/completions` endpoint (`<model.base_url>/chat/completions`) with tool calling (`sandbox_exec`, `write_file`, `cve_advisor`, and any configured MCP tools).
 
 ### Standard OpenAI / Compatible Endpoint
 

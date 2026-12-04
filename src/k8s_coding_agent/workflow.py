@@ -13,7 +13,6 @@ from .agent import CodingAgent
 from .config import Config, secret
 from .errors import AdvisoryError, AgentError
 from .mcp import MCPTools
-from .model import Model
 from .publish import github_repo, publish, snapshot
 from .sandbox import Sandbox, build_manifest
 
@@ -93,7 +92,6 @@ class Conversation:
                             report["advisories"] = advisories
                             if not record["reviewed"]:
                                 raise AdvisoryError(record["reason"] + " " + record["url"])
-                        model = Model(self.config.model, http)
                         await emit("progress", {"message": f"Creating Sandbox {self.name}"})
                         await sandbox.create()
                         for command in self.config.workflow.bootstrap_commands:
@@ -107,7 +105,7 @@ class Conversation:
                         )
                         report["base_sha"] = sha
                         async with MCPTools(self.config.mcp_servers) as mcp:
-                            agent = CodingAgent(self.config, sandbox, model, advisor, mcp, emit)
+                            agent = CodingAgent(self.config, sandbox, advisor, mcp, emit)
                             report["summary"] = await agent.solve(text, advisories)
                         report["advisories"] = list(advisor.records.values())
                         await emit("progress", {"message": "Saving change snapshot"})

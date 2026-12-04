@@ -73,18 +73,42 @@ Alternatively, host the server locally against the kind cluster:
 ./playground-k8s-kind/serve.sh --public-url http://localhost:8080
 ```
 
-Use the [official A2A SDK client example](../README.md#official-sdk-client) to submit a task such as “Write a Go program that prints Hello, I am goapp! Add tests and open a draft PR.” Model calls still use streaming Chat Completions. There is no one-shot task CLI.
+Use the [official A2A SDK client example](../README.md#option-a-official-a2a-python-sdk-a2a-sdk) or `curl` below to submit a task. The coding loop runs via `google.adk.agents.Agent` + `LiteLlm` with `StreamingMode.SSE` against IBM Bob's Chat Completions endpoint. There is no one-shot task CLI.
+
+### 4. Submit a Task via A2A (`curl`)
+
+Check the Agent Card and stream a coding task over SSE:
+
+```bash
+curl -fsS http://localhost:8080/.well-known/agent-card.json
+
+curl -N http://localhost:8080/a2a \
+  -H 'Content-Type: application/json' \
+  -H 'A2A-Version: 1.0' \
+  -d '{
+    "jsonrpc": "2.0",
+    "id": "1",
+    "method": "SendStreamingMessage",
+    "params": {
+      "message": {
+        "messageId": "request-1",
+        "role": "ROLE_USER",
+        "parts": [{"text": "Write a Go program that prints Hello, I am goapp! Add tests and open a draft PR."}]
+      }
+    }
+  }'
+```
 
 The Deployment advertises localhost for port-forwarded clients. For clients running elsewhere, change `--public-url` in `deployment.yaml` to a reachable base URL. Task records are in memory; use one replica. The example artifact volume is ephemeral. Configure a PVC for persistent reports and patches.
 
-`make kind-config` reloads configuration and secrets; `make kind-serve` also restarts the Deployment to apply them. For existing installations, remove the old `coding-agent-run` Job after any active run finishes. `make kind-logs` streams server logs.
+`make kind-config` reloads configuration and secrets; `make kind-serve` also restarts the Deployment to apply them (run `make docker-build` first if you have local code changes to load into kind). `make kind-logs` streams server logs.
 
 ## What Happens During a Run
 
 1. Creates an isolated `Sandbox` resource (`coding-<session-id>`) in namespace `sandbox` running `ghcr.io/eatlogic/coding-sandbox-go:latest`.
 2. Installs `git` and `ca-certificates` inside the sandbox (`workflow.bootstrap_commands`).
 3. Clones `https://github.com/eatlogic/test-application-go.git` (`main`) and checks out `test-branch-<session-id>`.
-4. Runs the coding loop against IBM Bob (`model: premium`) using `sandbox_exec` and `write_file`.
+4. Runs the `google.adk.agents.Agent` coding loop (`LiteLlm` with `StreamingMode.SSE`) against IBM Bob (`model: premium`) using `sandbox_exec` and `write_file`, streaming tokens and progress over A2A.
 5. Snapshots the Git tree to `/artifacts/<session-id>/changes.patch` in the Deployment (local server: `../artifacts/`).
 6. Runs `go test -v ./...` (`workflow.verification_commands`) and ensures verification does not modify tracked/untracked files.
 7. Pushes `test-branch-<session-id>` via the GitHub Git Data API and opens a **draft PR**.
