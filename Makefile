@@ -6,10 +6,8 @@ CLUSTER_NAME ?= ai-coding-agent
 KUBE_CONTEXT := kind-$(CLUSTER_NAME)
 NAMESPACE ?= sandbox
 ENV_FILE ?= playground-k8s-kind/dev.env
-JOB_NAME ?= coding-agent-run
-TASK ?= You are an engineer of this product, write a program which print "Hello, I am goapp!". Also write tests and call it in verify stage. Raise pr when done
 
-.PHONY: help docker-build docker-push kind-up kind-down kind-load kind-config kind-run kind-logs kind-all lint test
+.PHONY: help docker-build docker-push kind-up kind-down kind-load kind-config kind-serve kind-logs kind-forward kind-all lint test
 
 help: ## Show available targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-zA-Z0-9_-]+:.*## / {printf "  \033[36m%-14s\033[0m %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -34,16 +32,14 @@ kind-load: ## Load $(IMAGE) into the kind cluster
 		done; \
 	fi
 
-kind-config: ## Sync ConfigMap (agent.yaml, sandbox.yaml, task.txt) and Secret (dev.env) to kind
+kind-config: ## Sync ConfigMap (agent.yaml, sandbox.yaml) and Secret (dev.env) to kind
 	@test -f "$(ENV_FILE)" || { echo "Error: $(ENV_FILE) not found. Copy playground-k8s-kind/dev.env.example to $(ENV_FILE) first." >&2; exit 1; }
 	@TMP_DIR="$$(mktemp -d)"; \
 	trap 'rm -rf "$$TMP_DIR"' EXIT; \
 	sed -E '/^[[:space:]]*context:/d; s|^([[:space:]]*output_dir:).*|\1 /artifacts|' playground-k8s-kind/agent.yaml > "$$TMP_DIR/agent.yaml"; \
-	printf '%s\n' '$(TASK)' > "$$TMP_DIR/task.txt"; \
 	kubectl --context "$(KUBE_CONTEXT)" -n "$(NAMESPACE)" create configmap coding-agent-config \
 		--from-file=agent.yaml="$$TMP_DIR/agent.yaml" \
 		--from-file=sandbox.yaml=playground-k8s-kind/sandbox.yaml \
-		--from-file=task.txt="$$TMP_DIR/task.txt" \
 		--dry-run=client -o yaml | kubectl --context "$(KUBE_CONTEXT)" apply -f -; \
 	set -a; source "$(ENV_FILE)"; set +a; \
 	UA="Mozilla/5.0 (Macintosh) bob-ide/1.0 Electron/28.0.0 Safari/537.36"; \
@@ -65,18 +61,19 @@ kind-config: ## Sync ConfigMap (agent.yaml, sandbox.yaml, task.txt) and Secret (
 		"$${SECRET_ARGS[@]}" \
 		--dry-run=client -o yaml | kubectl --context "$(KUBE_CONTEXT)" apply -f -
 
-kind-run: kind-load kind-config ## Run the agent container as a Kubernetes Job on the kind cluster and stream logs
-	@kubectl --context "$(KUBE_CONTEXT)" -n "$(NAMESPACE)" delete job "$(JOB_NAME)" --ignore-not-found --wait=true
-	@sed "s|image: ghcr.io/eatlogic/ai-coding-agent-k8s:latest|image: $(IMAGE)|" playground-k8s-kind/job.yaml \
+kind-serve: kind-load kind-config ## Deploy the A2A server on kind
+	@sed "s|image: ghcr.io/eatlogic/ai-coding-agent-k8s:latest|image: $(IMAGE)|" playground-k8s-kind/deployment.yaml \
 		| kubectl --context "$(KUBE_CONTEXT)" -n "$(NAMESPACE)" apply -f -
-	@echo "Waiting for Job/$(JOB_NAME) pod to start..."
-	@kubectl --context "$(KUBE_CONTEXT)" -n "$(NAMESPACE)" wait --for=condition=Ready pod -l "job-name=$(JOB_NAME)" --timeout=120s || true
-	@kubectl --context "$(KUBE_CONTEXT)" -n "$(NAMESPACE)" logs -f "job/$(JOB_NAME)"
+	@kubectl --context "$(KUBE_CONTEXT)" -n "$(NAMESPACE)" rollout restart deployment/coding-agent
+	@kubectl --context "$(KUBE_CONTEXT)" -n "$(NAMESPACE)" rollout status deployment/coding-agent --timeout=120s
 
-kind-logs: ## Stream logs from the latest kind Job run
-	kubectl --context "$(KUBE_CONTEXT)" -n "$(NAMESPACE)" logs -f "job/$(JOB_NAME)"
+kind-forward: ## Forward the A2A service to localhost:8080
+	kubectl --context "$(KUBE_CONTEXT)" -n "$(NAMESPACE)" port-forward service/coding-agent 8080:8080
 
-kind-all: kind-up kind-run ## Build & load image, start kind cluster, and run agent Job on kind
+kind-logs: ## Stream logs from the A2A server
+	kubectl --context "$(KUBE_CONTEXT)" -n "$(NAMESPACE)" logs -f deployment/coding-agent
+
+kind-all: kind-up kind-serve ## Build & load image, prepare kind, and deploy the A2A server
 
 lint: ## Run ruff lint and format checks
 	.venv/bin/ruff check .

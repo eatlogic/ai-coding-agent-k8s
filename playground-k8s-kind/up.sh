@@ -95,5 +95,5 @@ kubectl --context "${KUBE_CONTEXT}" explain sandbox.spec
 echo ""
 echo "Kind cluster '${CLUSTER_NAME}' is ready with '${AGENT_IMAGE}' loaded."
 echo "Configure secrets (copy ${SCRIPT_DIR}/dev.env.example to ${SCRIPT_DIR}/dev.env if needed), then run:"
-echo "  make kind-run            # run agent as a Kubernetes Job on kind using '${AGENT_IMAGE}'"
-echo "  ${SCRIPT_DIR}/run.sh     # or run agent CLI locally against kind"
+echo "  make kind-serve          # deploy the A2A server on kind using '${AGENT_IMAGE}'"
+echo "  ${SCRIPT_DIR}/serve.sh   # or host the A2A server locally against kind"

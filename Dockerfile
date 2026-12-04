@@ -29,6 +29,7 @@ RUN pip install --no-cache-dir . \
 
 USER agent
 WORKDIR /workspace
+EXPOSE 8080
 
 ENTRYPOINT ["k8s-coding-agent"]
-CMD ["--help"]
+CMD ["--config", "/config/agent.yaml"]

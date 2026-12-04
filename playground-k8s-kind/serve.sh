@@ -37,14 +37,11 @@ if [[ -n "${IBM_BOB_API_KEY:-}" ]] && { [[ -z "${IBM_BOB_INSTANCE_ID:-}" ]] || [
   fi
 fi
 
-DEFAULT_TASK='You are an engineer of this product, write a program which print "Hello, I am goapp!". Also write tests and call it in verify stage. Raise pr when done'
-TASK="${1:-${DEFAULT_TASK}}"
-
 AGENT_BIN="${REPO_ROOT}/.venv/bin/k8s-coding-agent"
 if [[ ! -x "${AGENT_BIN}" ]]; then
   AGENT_BIN="$(command -v k8s-coding-agent)"
 fi
 
-exec "${AGENT_BIN}" run \
+exec "${AGENT_BIN}" \
   --config "${SCRIPT_DIR}/agent.yaml" \
-  --task "${TASK}"
+  "$@"

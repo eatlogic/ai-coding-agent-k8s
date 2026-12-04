@@ -8,13 +8,21 @@ version = "0.1.0"
 description = "Streaming Python coding workflows on Kubernetes SIGs Agent Sandbox"
 readme = "README.md"
 requires-python = ">=3.11"
-dependencies = ["httpx>=0.27,<1", "pydantic>=2.9,<3", "PyYAML>=6,<7", "mcp>=1.20,<2"]
+dependencies = [
+    "httpx>=0.27,<1",
+    "pydantic>=2.9,<3",
+    "PyYAML>=6,<7",
+    "mcp>=1.20,<2",
+    "a2a-sdk[http-server]>=1.4,<2",
+    "starlette>=0.40",
+    "uvicorn>=0.30",
+]
 
 [project.optional-dependencies]
 dev = ["pytest>=8,<10", "pytest-asyncio>=0.24,<2", "ruff>=0.9,<1"]
 
 [project.scripts]
-k8s-coding-agent = "k8s_coding_agent.cli:main"
+k8s-coding-agent = "k8s_coding_agent.server:main"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

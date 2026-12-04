@@ -1,11 +1,15 @@
-apiVersion: batch/v1
-kind: Job
+apiVersion: apps/v1
+kind: Deployment
 metadata:
-  name: coding-agent-run
+  name: coding-agent
   namespace: sandbox
 spec:
-  backoffLimit: 0
-  ttlSecondsAfterFinished: 600
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: coding-agent-orchestrator
   template:
     metadata:
       labels:
@@ -13,17 +17,27 @@ spec:
     spec:
       serviceAccountName: coding-agent
       automountServiceAccountToken: true
-      restartPolicy: Never
+      terminationGracePeriodSeconds: 90
       containers:
         - name: agent
           image: ghcr.io/eatlogic/ai-coding-agent-k8s:latest
           imagePullPolicy: IfNotPresent
           args:
-            - run
             - --config
             - /config/agent.yaml
-            - --task-file
-            - /config/task.txt
+            - --public-url
+            - http://localhost:8080
+          ports:
+            - name: a2a
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: a2a
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: a2a
           envFrom:
             - secretRef:
                 name: coding-agent-secrets
@@ -39,3 +53,16 @@ spec:
             name: coding-agent-config
         - name: artifacts
           emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: coding-agent
+  namespace: sandbox
+spec:
+  selector:
+    app: coding-agent-orchestrator
+  ports:
+    - name: a2a
+      port: 8080
+      targetPort: a2a
