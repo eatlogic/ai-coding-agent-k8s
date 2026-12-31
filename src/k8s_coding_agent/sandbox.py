@@ -8,7 +8,7 @@ import shlex
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 import yaml
 
@@ -48,13 +48,25 @@ class CommandResult:
 
 
 async def process(
-    args: list[str], *, timeout: float, data: bytes | None = None, limit: int = 100_000
+    args: list[str],
+    *,
+    timeout: float,
+    data: bytes | BinaryIO | None = None,
+    limit: int = 100_000,
+    env: dict[str, str] | None = None,
 ) -> CommandResult:
     """No host shell; drain both pipes while bounding retained output."""
+    stdin = asyncio.subprocess.DEVNULL
+    if isinstance(data, bytes):
+        stdin = asyncio.subprocess.PIPE
+    elif data is not None:
+        stdin = data
+
     try:
         proc = await asyncio.create_subprocess_exec(
             *args,
-            stdin=asyncio.subprocess.PIPE if data is not None else asyncio.subprocess.DEVNULL,
+            stdin=stdin,
+            env=env,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
@@ -71,7 +83,7 @@ async def process(
         return kept.decode("utf-8", errors="replace"), truncated
 
     async def write():
-        if data is not None:
+        if isinstance(data, bytes):
             try:
                 proc.stdin.write(data)
                 await proc.stdin.drain()
@@ -180,7 +192,11 @@ class Sandbox:
         )
 
     async def kubectl(
-        self, *args: str, timeout: float = 60, data: bytes | None = None, limit: int | None = None
+        self,
+        *args: str,
+        timeout: float = 60,
+        data: bytes | BinaryIO | None = None,
+        limit: int | None = None,
     ) -> CommandResult:
         prefix = ["kubectl"]
         if self.config.context:
@@ -252,6 +268,45 @@ class Sandbox:
             timeout=timeout + 15,
             limit=limit,
         )
+
+    async def import_pack(self, pack: Path, workdir: str, base: str, branch: str, sha: str):
+        """Build the working tree from Git objects without importing host configuration."""
+        if not self.pod:
+            raise AgentError("Sandbox pod is not ready")
+        directory = shlex.quote(workdir)
+        init = await self.run(
+            f'mkdir -p {directory} && cd {directory} && test -z "$(ls -A)" && git init -q'
+        )
+        init.checked()
+
+        # kubectl reads directly from disk, so memory use is independent of repository size.
+        with pack.open("rb") as stream:
+            result = await self.kubectl(
+                "exec",
+                "-i",
+                self.pod,
+                "-c",
+                self.config.container,
+                "--",
+                "git",
+                "-C",
+                workdir,
+                "index-pack",
+                "--stdin",
+                data=stream,
+                timeout=self.config.command_timeout_seconds,
+            )
+            result.checked()
+
+        git = "git -c core.hooksPath=/dev/null"
+        result = await self.run(
+            f"echo {shlex.quote(sha)} > .git/shallow && "
+            f"{git} update-ref {shlex.quote('refs/heads/' + base)} {shlex.quote(sha)} && "
+            f"{git} checkout -b {shlex.quote(branch)} {shlex.quote(sha)} && git rev-parse HEAD",
+            cwd=workdir,
+        )
+        if result.checked().stdout.strip() != sha:
+            raise AgentError("Sandbox checkout does not match the fetched commit")
 
     async def checkout(self, url: str, base: str, branch: str, workdir: str) -> str:
         q = shlex.quote

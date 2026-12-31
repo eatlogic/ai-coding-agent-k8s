@@ -10,6 +10,7 @@ import httpx
 
 from .advisory import CVE_PATTERN, Advisor
 from .agent import CodingAgent
+from .checkout import checkout_repository
 from .config import Config, secret
 from .errors import AdvisoryError, AgentError
 from .mcp import MCPTools
@@ -100,9 +101,7 @@ class Conversation:
                         (await sandbox.run("command -v git && command -v python3")).checked()
                         await emit("progress", {"message": "Cloning repository"})
                         repo = self.config.repository
-                        sha = await sandbox.checkout(
-                            repo.url, repo.base_branch, self.branch, repo.workdir
-                        )
+                        sha = await checkout_repository(sandbox, self.config, self.branch)
                         report["base_sha"] = sha
                         async with MCPTools(self.config.mcp_servers) as mcp:
                             agent = CodingAgent(self.config, sandbox, advisor, mcp, emit)

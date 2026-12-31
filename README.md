@@ -23,7 +23,7 @@ flowchart TD
     Validate --> CreateSB["2. Create Sandbox CRD (coding-session)"]
     CreateSB --> Controller["Agent Sandbox Controller"]
     Controller --> Pod["Isolated Sandbox Pod (no K8s token)"]
-    Orchestrator -- "3. kubectl exec (bootstrap & git clone)" --> Pod
+    Orchestrator -- "3. kubectl exec (bootstrap & checkout)" --> Pod
     Orchestrator <--> Model["4. Streaming LLM API (Chat Completions + tools)"]
     Orchestrator -- "5. sandbox_exec / write_file" --> Pod
     Orchestrator -- "6. Snapshot Git tree (changes.patch) & run verify tests" --> Pod
@@ -402,7 +402,7 @@ pip install -e .
 cp examples/agent.yaml agent.yaml
 cp examples/sandbox.yaml sandbox.yaml
 export OPENAI_API_KEY='your-model-api-key'
-export GITHUB_TOKEN='your-github-token'   # only if publish.enabled: true
+export GITHUB_TOKEN='your-github-token'   # for private GitHub checkout or PR publishing
 
 k8s-coding-agent --config agent.yaml --public-url http://localhost:8080
 ```
@@ -463,6 +463,10 @@ sandbox:
 ```
 
 ### Draft PRs & Credentials
+
+For private GitHub repositories, set the environment variable named by `publish.github_token_env` (default `GITHUB_TOKEN`) on the orchestrator. Checkout alone needs **Contents** read access and works with publishing disabled. Install Git on the orchestrator if running outside the provided image.
+
+With a token and a standard `https://github.com/owner/repo.git` URL, the orchestrator fetches one revision and streams its compressed Git objects into the pod. The sandbox creates a local branch without a remote. History-dependent commands see only the base commit. Without a token or for other hosts, the sandbox clones directly.
 
 Set `publish.enabled: true` and provide `GITHUB_TOKEN` with **Contents** and **Pull requests** write permissions on the target repository. The token stays on the orchestrator and is never exposed to the sandbox or model.
 

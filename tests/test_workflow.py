@@ -13,7 +13,7 @@ from k8s_coding_agent.sandbox import CommandResult
 @pytest.fixture
 def runtime(monkeypatch):
     sandbox = AsyncMock()
-    sandbox.checkout.return_value = "a" * 40
+    monkeypatch.setattr(workflow, "checkout_repository", AsyncMock(return_value="a" * 40))
     sandbox.run.return_value = CommandResult(0, "b" * 40, "")
     monkeypatch.setattr(workflow, "Sandbox", lambda *args: sandbox)
     monkeypatch.setattr(workflow.CodingAgent, "solve", AsyncMock(return_value="Fixed and tested."))
