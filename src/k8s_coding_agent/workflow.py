@@ -112,29 +112,35 @@ class Conversation:
                         (output / "changes.patch").write_bytes(change.patch)
                         report["patch"] = str(output / "changes.patch")
                         report["tree"] = change.tree
-                        for command in self.config.workflow.verification_commands:
-                            await emit("progress", {"message": f"Verifying: {command}"})
-                            result = await sandbox.run(command, cwd=repo.workdir)
-                            evidence = {
-                                "command": command,
-                                "exit_code": result.exit_code,
-                                "stdout": result.stdout,
-                                "stderr": result.stderr,
-                                "truncated": result.truncated,
-                            }
-                            report["verification"].append(evidence)
-                            await emit("verification", evidence)
-                            if result.exit_code:
+                        if change.patch:
+                            for command in self.config.workflow.verification_commands:
+                                await emit("progress", {"message": f"Verifying: {command}"})
+                                result = await sandbox.run(command, cwd=repo.workdir)
+                                evidence = {
+                                    "command": command,
+                                    "exit_code": result.exit_code,
+                                    "stdout": result.stdout,
+                                    "stderr": result.stderr,
+                                    "truncated": result.truncated,
+                                }
+                                report["verification"].append(evidence)
+                                await emit("verification", evidence)
+                                if result.exit_code:
+                                    raise AgentError(
+                                        "Verification failed; patch saved, publication blocked"
+                                    )
+                            # Publish exactly the checked tree; reject modifications made by tests.
+                            current = await sandbox.run(
+                                "git add -A && git write-tree", cwd=repo.workdir
+                            )
+                            if current.checked().stdout.strip() != change.tree:
                                 raise AgentError(
-                                    "Verification failed; patch saved, publication blocked"
+                                    "Verification changed repository files; publication blocked"
                                 )
-                        # Publish exactly the checked tree; reject modifications made by tests.
-                        current = await sandbox.run(
-                            "git add -A && git write-tree", cwd=repo.workdir
-                        )
-                        if current.checked().stdout.strip() != change.tree:
-                            raise AgentError(
-                                "Verification changed repository files; publication blocked"
+                        else:
+                            await emit(
+                                "progress",
+                                {"message": "No file changes detected; skipping verification"},
                             )
                         if change.patch and self.config.publish.enabled:
                             await emit("progress", {"message": "Publishing draft PR"})
